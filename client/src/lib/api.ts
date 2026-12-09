@@ -27,6 +27,13 @@ export class ApiError extends Error {
   }
 }
 
+// Text for a failed page load: say so when it's the rate limit ("wait a moment") or
+// the server can't be reached, instead of a generic "could not load".
+export function loadErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && (err.status === 429 || err.status === 0) && err.message) return err.message;
+  return fallback;
+}
+
 // Called when the server says our session is no longer valid (password changed, suspended…).
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(fn: (() => void) | null) {
