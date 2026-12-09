@@ -53,19 +53,6 @@ npm install
 npx expo start
 ```
 
-**On a Mac, use port 5001 for the API.** macOS's AirPlay Receiver already listens on port 5000 and answers every request with `403 Forbidden`, so the website shows no listings. Either turn off AirPlay Receiver (System Settings → General → AirDrop & Handoff), or move the API:
-
-```bash
-# server/.env
-PORT=5001
-# client/.env (the dev proxy points at 5000, so call the API directly)
-VITE_API_URL=http://localhost:5001/api
-# mobile/.env
-EXPO_PUBLIC_API_URL=http://<your-LAN-IP>:5001/api
-```
-
-**In VS Code:** open the repo folder, go to *Run and Debug* (⇧⌘D / Ctrl+Shift+D), pick **PG Drisya: server + website** and press ▶. It starts the API and the website from their own folders (`.vscode/launch.json`). Don't use a single-file ▶ button such as Code Runner's on `server.js`: it runs from `server/src`, can't find `server/.env`, and stops with `Missing required env var: MONGO_URI`. Running `npm run dev` from the repo root fails too, because each app has its own `package.json`.
-
 Demo accounts after seeding (password `password123`): tenants `priya@example.com`, `rohit@example.com` · hosts `anjali@example.com`, `vikram@example.com` · admin `admin@example.com`.
 
 If the server stops with `querySrv ECONNREFUSED` (common on Windows), it now retries with public DNS automatically; if it still fails, add `DNS_SERVERS=8.8.8.8,1.1.1.1` to `server/.env` and check Atlas → Network Access allows your IP.
