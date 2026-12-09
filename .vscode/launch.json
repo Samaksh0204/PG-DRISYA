@@ -1,0 +1,32 @@
+{
+  // Run and Debug (Cmd+Shift+D) → pick "PG Drisya: server + website" → press ▶ (or F5).
+  // Don't use the Code Runner ▶ button on a file: it runs from the wrong folder and can't find server/.env.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Server (API)",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/server",
+      "program": "${workspaceFolder}/server/src/server.js",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Website",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/client",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "console": "integratedTerminal"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "PG Drisya: server + website",
+      "configurations": ["Server (API)", "Website"],
+      "stopAll": true
+    }
+  ]
+}

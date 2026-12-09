@@ -2,6 +2,8 @@
 // - BREVO_API_KEY: Brevo's HTTPS API. Works on hosts that block outgoing SMTP
 //   (Render's free plan blocks ports 25/465/587, so SMTP just times out there).
 // - SMTP_HOST: any SMTP provider (Gmail app password, Brevo, SendGrid, SES, Zoho...).
+//   When both are set, SMTP is the fallback if Brevo refuses a send (e.g. Brevo's
+//   "unrecognised IP address" block when running on a new machine or network).
 // - In tests, messages are captured in `outbox` instead of being sent.
 // - Without SMTP in development, emails are printed to the console so links still work.
 const nodemailer = require('nodemailer');
@@ -83,8 +85,11 @@ async function sendMail({ to, subject, text, actionUrl, actionLabel }) {
       await sendViaBrevo(msg);
       return { queued: true };
     } catch (err) {
-      console.error('[mail] send failed:', err.message);
-      return { queued: false, reason: 'send_failed' };
+      if (!process.env.SMTP_HOST) {
+        console.error('[mail] send failed:', err.message);
+        return { queued: false, reason: 'send_failed' };
+      }
+      console.warn(`[mail] Brevo send failed (${err.message}); trying SMTP (${process.env.SMTP_HOST}) instead.`);
     }
   }
   const t = getTransporter();
@@ -114,8 +119,11 @@ async function verifyMailer() {
       console.log(`[mail] Brevo API ready (sending as ${parseAddress(process.env.MAIL_FROM || '').email || 'MAIL_FROM not set!'})`);
       return true;
     } catch (err) {
-      console.error(`[mail] Brevo API check failed: ${err.message}. Check BREVO_API_KEY.`);
-      return false;
+      if (!process.env.SMTP_HOST) {
+        console.error(`[mail] Brevo API check failed: ${err.message}. Check BREVO_API_KEY.`);
+        return false;
+      }
+      console.warn(`[mail] Brevo API check failed: ${err.message}. Emails will fall back to SMTP.`);
     }
   }
   const t = getTransporter();
