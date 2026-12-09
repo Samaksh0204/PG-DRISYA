@@ -57,7 +57,7 @@ Demo accounts after seeding (password `password123`): tenants `priya@example.com
 
 If the server stops with `querySrv ECONNREFUSED` (common on Windows), it now retries with public DNS automatically; if it still fails, add `DNS_SERVERS=8.8.8.8,1.1.1.1` to `server/.env` and check Atlas → Network Access allows your IP.
 
-Without SMTP settings, emails (confirmation, password reset) are printed in the server console in development, so you can copy the links from there.
+**Email:** set `BREVO_API_KEY` (Brevo's HTTPS API), `SMTP_*` (any SMTP provider, e.g. a Gmail app password), or both. With both set, Brevo is tried first and SMTP is the fallback when Brevo refuses a send. That covers Brevo's `401: unrecognised IP address` block, which you'll hit on a new laptop or a home connection whose IP keeps changing. You can also allow your IP under Brevo → Security → Authorised IPs. The startup log tells you which one is in use: `[mail] Brevo API ready` or `[mail] SMTP ready (...)`. Without either, emails (confirmation, password reset) are printed in the server console in development, so you can copy the links from there.
 
 To make a real account an admin: `cd server && npm run make-admin -- you@example.com`
 
@@ -65,11 +65,11 @@ To make a real account an admin: `cd server && npm run make-admin -- you@example
 
 | Command | What it covers |
 |---|---|
-| `cd server && npm test` | 142 unit + integration tests against a real in-memory MongoDB (every API route, permissions, edge cases) |
+| `cd server && npm test` | 158 unit + integration tests against a real in-memory MongoDB (every API route, permissions, edge cases) |
 | `cd server && npm run test:coverage` | Same, with a coverage report (~94% of lines) |
-| `cd client && npm test` | 41 unit/component tests (Vitest + Testing Library) |
+| `cd client && npm test` | 42 unit/component tests (Vitest + Testing Library) |
 | `cd client && npm run build && npm run test:e2e` | 18 browser tests (Playwright): the full tenant → host → admin flows on desktop and phone, plus the map/dialog overlap check, against the real API and database |
-| `cd mobile && npm test` | 24 unit/screen tests (Jest + React Native Testing Library) |
+| `cd mobile && npm test` | 44 unit/screen tests (Jest + React Native Testing Library) |
 
 The server and browser tests download a MongoDB binary on first run (cached afterwards). To use one you already have: `MONGOMS_SYSTEM_BINARY=/path/to/mongod`.
 
