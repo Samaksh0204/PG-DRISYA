@@ -2,6 +2,7 @@
 // so tests can import it directly.
 const path = require('path');
 const fs = require('fs');
+const net = require('net');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -10,12 +11,35 @@ const mongoose = require('mongoose');
 const errorHandler = require('./middleware/errorHandler');
 const { sanitize } = require('./middleware/sanitize');
 
+// Behind a CDN, req.ip is the CDN's server, not the visitor. Render puts Cloudflare in
+// front of every service, and Cloudflare connects from many addresses, so rate limits
+// keyed on req.ip were shared by all visitors ("Could not load listings" once the shared
+// 60 searches a minute ran out). Cloudflare puts the visitor's address in
+// CF-Connecting-IP and overwrites any value a visitor sends, so it is safe to trust when
+// every request comes through Cloudflare: on by default on Render, opt in elsewhere with
+// CLIENT_IP_HEADER. Never set it on a host visitors can reach directly: they could fake it.
+function clientIpHeader() {
+  if (process.env.CLIENT_IP_HEADER !== undefined) return process.env.CLIENT_IP_HEADER.trim().toLowerCase();
+  return process.env.RENDER === 'true' ? 'cf-connecting-ip' : '';
+}
+
+function clientIpFromHeader(header) {
+  return (req, _res, next) => {
+    if (header) {
+      const ip = String(req.headers[header] || '').split(',')[0].trim();
+      if (net.isIP(ip)) Object.defineProperty(req, 'ip', { value: ip, configurable: true, enumerable: true });
+    }
+    next();
+  };
+}
+
 function createApp() {
   const app = express();
   const isProd = process.env.NODE_ENV === 'production';
 
   app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
   app.disable('x-powered-by');
+  app.use(clientIpFromHeader(clientIpHeader()));
 
   // Optional: serve the built website from the same server (single-service deploy).
   const clientDist = process.env.CLIENT_DIST ? path.resolve(process.env.CLIENT_DIST) : null;
@@ -115,4 +139,4 @@ function createApp() {
   return app;
 }
 
-module.exports = { createApp };
+module.exports = { createApp, clientIpHeader, clientIpFromHeader };

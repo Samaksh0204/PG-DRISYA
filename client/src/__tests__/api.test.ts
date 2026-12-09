@@ -1,5 +1,5 @@
 import { describe, expect, test, vi, beforeEach } from 'vitest';
-import { request, setToken, getToken, clearToken, setUnauthorizedHandler, mapProperty, mapReview, searchListings, ApiError, sendMessage } from '../lib/api';
+import { request, setToken, getToken, clearToken, setUnauthorizedHandler, mapProperty, mapReview, searchListings, ApiError, sendMessage, loadErrorMessage } from '../lib/api';
 
 function mockFetch(status: number, body: unknown) {
   return vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -94,5 +94,12 @@ describe('api client', () => {
     expect(r.author).toBe('Former member');
     expect(r.authorAvatar).toMatch(/ui-avatars/);
     expect(r.ownerReply).toBeNull();
+  });
+  test('loadErrorMessage explains rate limits and outages, else uses the fallback', () => {
+    const fallback = 'Could not load listings.';
+    expect(loadErrorMessage(new ApiError('Too many searches. Please wait a moment and try again.', 429), fallback)).toMatch(/Too many searches/);
+    expect(loadErrorMessage(new ApiError('Could not reach the server.', 0), fallback)).toBe('Could not reach the server.');
+    expect(loadErrorMessage(new ApiError('Mongo exploded', 500), fallback)).toBe(fallback);
+    expect(loadErrorMessage(new Error('boom'), fallback)).toBe(fallback);
   });
 });

@@ -3,7 +3,7 @@ import { Map as MapIcon, List, SlidersHorizontal, X, MapPin, ShieldCheck, Zap, A
 import { useApp } from '../context/AppContext';
 import { ListingCard } from '../components/ListingCard';
 import { AMENITIES } from '../data/amenities';
-import { searchListings } from '../lib/api';
+import { searchListings, loadErrorMessage } from '../lib/api';
 import { useDebounce } from '../hooks/useDebounce';
 import { routeParams } from '../lib/format';
 import { Spinner } from '../components/ui';
@@ -74,18 +74,21 @@ export function SearchPage() {
   const dMin = useDebounce(f.minPrice, 400);
   const dMax = useDebounce(f.maxPrice, 400);
 
+  // Compare amenities by value: the route effect above rebuilds the filters (a new array)
+  // on every page open, which used to send the same search twice.
+  const amenities = f.amenities.join(',');
   const params = useMemo(() => ({
     search: dq || undefined,
     minPrice: dMin || undefined,
     maxPrice: dMax || undefined,
     gender: f.gender || undefined,
     occupancy: f.occupancy || undefined,
-    amenities: f.amenities.length ? f.amenities.join(',') : undefined,
+    amenities: amenities || undefined,
     verified: f.verified ? 'true' : undefined,
     instantBook: f.instantBook ? 'true' : undefined,
     featured: f.featured ? 'true' : undefined,
     sort: f.sort || undefined,
-  }), [dq, dMin, dMax, f.gender, f.occupancy, f.amenities, f.verified, f.instantBook, f.featured, f.sort]);
+  }), [dq, dMin, dMax, f.gender, f.occupancy, amenities, f.verified, f.instantBook, f.featured, f.sort]);
 
   useEffect(() => {
     let live = true;
@@ -100,7 +103,7 @@ export function SearchPage() {
         setPage(1);
         setPages(res.pages);
       })
-      .catch(() => live && setError('Could not load listings. Please try again.'))
+      .catch((err) => live && setError(loadErrorMessage(err, 'Could not load listings. Please try again.')))
       .finally(() => live && setLoading(false));
     return () => { live = false; };
   }, [params, retry, view]);
@@ -112,8 +115,8 @@ export function SearchPage() {
       setListings((prev) => [...prev, ...res.listings.filter((l) => !prev.some((p) => p.id === l.id))]);
       setPage(res.page);
       setPages(res.pages);
-    } catch {
-      setError('Could not load more listings.');
+    } catch (err) {
+      setError(loadErrorMessage(err, 'Could not load more listings.'));
     } finally {
       setLoadingMore(false);
     }

@@ -5,7 +5,7 @@ import { SearchBar } from '../components/SearchBar';
 import { ListingCard } from '../components/ListingCard';
 import { SafeImage } from '../components/ui';
 import { Reveal, CountUp } from '../components/Reveal';
-import { fetchListings, fetchStats } from '../lib/api';
+import { fetchListings, fetchStats, loadErrorMessage } from '../lib/api';
 import type { PropertyListing, SiteStats } from '../types';
 
 function TrustCard({ icon: Icon, title, desc }: { icon: React.ElementType; title: string; desc: string }) {
@@ -49,7 +49,7 @@ export function HomePage() {
         setTrending(t);
         setStats(s);
       })
-      .catch(() => mounted && setError('Could not load listings right now.'))
+      .catch((err) => mounted && setError(loadErrorMessage(err, 'Could not load listings right now.')))
       .finally(() => mounted && setLoading(false));
     return () => { mounted = false; };
   }, []);
