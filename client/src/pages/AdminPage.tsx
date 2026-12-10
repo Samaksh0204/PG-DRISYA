@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Shield, Building2, Flag, Users, Inbox, CheckCircle2, XCircle, ShieldCheck, Crown, Ban, BarChart3 } from 'lucide-react';
+import { Shield, Building2, Flag, Users, Inbox, CheckCircle2, XCircle, ShieldCheck, Crown, Ban, BarChart3, RefreshCw } from 'lucide-react';
 import { AnalyticsReport } from '../components/AnalyticsReport';
 import { useApp } from '../context/AppContext';
 import { admin } from '../lib/api';
@@ -8,11 +8,29 @@ import { formatDate, formatINR } from '../lib/format';
 
 type Tab = 'listings' | 'reports' | 'users' | 'inquiries' | 'analytics';
 
+const LOAD_FALLBACK = 'Could not load this right now. Check your connection and try again.';
+// Show why a load failed (server asleep, session expired, no connection) instead of an empty list.
+const loadErrorText = (e: unknown) => (e instanceof Error && e.message) || LOAD_FALLBACK;
+
+export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="space-y-3">
+      <ErrorText>{message}</ErrorText>
+      <button onClick={onRetry} className="btn-outline"><RefreshCw className="h-4 w-4" /> Try again</button>
+    </div>
+  );
+}
+
+const LISTING_FILTERS: [string, string][] = [['pending_review', 'Awaiting review'], ['active', 'Live'], ['inactive', 'Paused'], ['rejected', 'Rejected']];
+
 export function AdminPage() {
   const { auth, authLoading } = useApp();
   const [tab, setTab] = useState<Tab>('listings');
   const [stats, setStats] = useState<Record<string, number> | null>(null);
-  const refreshStats = useCallback(() => admin.stats().then(setStats).catch(() => {}), []);
+  const [statsError, setStatsError] = useState('');
+  const refreshStats = useCallback(() => admin.stats()
+    .then((s) => { setStats(s); setStatsError(''); })
+    .catch((e) => setStatsError(loadErrorText(e))), []);
   useEffect(() => { if (auth?.role === 'admin') refreshStats(); }, [auth?.role, refreshStats]);
 
   if (authLoading) return <PageLoader />;
@@ -30,6 +48,7 @@ export function AdminPage() {
   return (
     <div className="container-page py-8">
       <h1 className="font-display text-2xl font-bold text-ink-900 dark:text-white">Admin</h1>
+      {!stats && statsError && <div className="mt-4"><LoadError message={statsError} onRetry={refreshStats} /></div>}
       {stats && (
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[['Users', stats.users], ['Hosts', stats.owners], ['Live listings', stats.activeListings], ['Pending bookings', stats.pendingBookings]].map(([l, v]) => (
@@ -60,8 +79,16 @@ function ListingsAdmin({ onChange }: { onChange: () => void }) {
   const [status, setStatus] = useState('pending_review');
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [rejecting, setRejecting] = useState<any | null>(null);
-  const load = useCallback(() => { setLoading(true); admin.listings(status).then((r) => setRows(r.listings)).finally(() => setLoading(false)); }, [status]);
+  const load = useCallback(() => {
+    setLoading(true);
+    admin.listings(status)
+      .then((r) => { setRows(r.listings); setError(''); })
+      .catch((e) => { setRows([]); setError(loadErrorText(e)); })
+      .finally(() => setLoading(false));
+  }, [status]);
+  const filterLabel = LISTING_FILTERS.find(([v]) => v === status)?.[1] || status;
   useEffect(load, [load]);
   const act = async (id: string, action: string, note = '') => {
     try { await admin.moderate(id, action, note); toast(`Done: ${action}`); load(); onChange(); } catch (e) { toast((e as Error).message, 'error'); }
@@ -69,9 +96,13 @@ function ListingsAdmin({ onChange }: { onChange: () => void }) {
   return (
     <>
       <select value={status} onChange={(e) => setStatus(e.target.value)} className="input mb-4" aria-label="Status filter">
-        {[['pending_review', 'Awaiting review'], ['active', 'Live'], ['inactive', 'Paused'], ['rejected', 'Rejected']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        {LISTING_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
-      {loading ? <PageLoader /> : rows.length === 0 ? <EmptyState icon={Building2} title="Nothing here" /> : (
+      {loading ? <PageLoader /> : error ? <LoadError message={error} onRetry={load} /> : rows.length === 0 ? (
+        status === 'pending_review'
+          ? <EmptyState icon={Building2} title="No listings awaiting review" desc="New PGs from hosts appear here for approval. Published PGs are under Live." action={{ label: 'Show live listings', onClick: () => setStatus('active') }} />
+          : <EmptyState icon={Building2} title={`No ${filterLabel.toLowerCase()} listings`} />
+      ) : (
         <div className="space-y-3">
           {rows.map((l) => (
             <div key={l.id} className="card flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
@@ -104,7 +135,14 @@ function ReportsAdmin({ onChange }: { onChange: () => void }) {
   const [status, setStatus] = useState('open');
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const load = useCallback(() => { setLoading(true); admin.reports(status).then((r) => setRows(r.reports)).finally(() => setLoading(false)); }, [status]);
+  const [error, setError] = useState('');
+  const load = useCallback(() => {
+    setLoading(true);
+    admin.reports(status)
+      .then((r) => { setRows(r.reports); setError(''); })
+      .catch((e) => { setRows([]); setError(loadErrorText(e)); })
+      .finally(() => setLoading(false));
+  }, [status]);
   useEffect(load, [load]);
   const resolve = async (id: string, s: 'resolved' | 'dismissed', remove = false) => {
     try { await admin.resolveReport(id, s, remove); toast(`Report ${s}`); load(); onChange(); } catch (e) { toast((e as Error).message, 'error'); }
@@ -115,7 +153,7 @@ function ReportsAdmin({ onChange }: { onChange: () => void }) {
       <select value={status} onChange={(e) => setStatus(e.target.value)} className="input mb-4" aria-label="Status filter">
         {['open', 'resolved', 'dismissed'].map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
-      {loading ? <PageLoader /> : rows.length === 0 ? <EmptyState icon={Flag} title="No reports" /> : (
+      {loading ? <PageLoader /> : error ? <LoadError message={error} onRetry={load} /> : rows.length === 0 ? <EmptyState icon={Flag} title={`No ${status} reports`} desc={status === 'open' ? 'Listings, reviews, users and messages that people report show up here.' : undefined} /> : (
         <div className="space-y-3">
           {rows.map((r) => (
             <div key={r._id} className="card p-4">
@@ -142,8 +180,16 @@ function UsersAdmin() {
   const { toast } = useApp();
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [suspending, setSuspending] = useState<any | null>(null);
-  const load = useCallback(() => { admin.users(q).then((r) => setRows(r.users)).catch(() => {}); }, [q]);
+  const load = useCallback(() => {
+    setLoading(true);
+    admin.users(q)
+      .then((r) => { setRows(r.users); setError(''); })
+      .catch((e) => { setRows([]); setError(loadErrorText(e)); })
+      .finally(() => setLoading(false));
+  }, [q]);
   useEffect(() => { const t = setTimeout(load, 300); return () => clearTimeout(t); }, [load]);
   const update = async (id: string, body: Record<string, unknown>, msg: string) => {
     try { await admin.updateUser(id, body); toast(msg); load(); } catch (e) { toast((e as Error).message, 'error'); }
@@ -151,6 +197,9 @@ function UsersAdmin() {
   return (
     <>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or email" className="input mb-4 w-full max-w-sm" aria-label="Search users" />
+      {loading && rows.length === 0 && !error && <PageLoader />}
+      {error && <LoadError message={error} onRetry={load} />}
+      {!loading && !error && rows.length === 0 && <EmptyState icon={Users} title={q ? 'No users match this search' : 'No users yet'} />}
       <div className="space-y-2">
         {rows.map((u) => (
           <div key={u.id} className="card flex flex-col gap-2 p-4 sm:flex-row sm:items-center">
@@ -176,8 +225,21 @@ function UsersAdmin() {
 function InquiriesAdmin({ onChange }: { onChange: () => void }) {
   const { toast } = useApp();
   const [rows, setRows] = useState<any[]>([]);
-  const load = useCallback(() => { admin.inquiries().then((r) => setRows(r.inquiries)).catch(() => {}); }, []);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const load = useCallback(() => {
+    setLoading(true);
+    admin.inquiries()
+      .then((r) => { setRows(r.inquiries); setError(''); })
+      .catch((e) => { setRows([]); setError(loadErrorText(e)); })
+      .finally(() => setLoading(false));
+  }, []);
   useEffect(load, [load]);
+  const mark = async (id: string, s: string) => {
+    try { await admin.updateInquiry(id, s); toast(`Marked ${s}`); load(); onChange(); } catch (e) { toast((e as Error).message, 'error'); }
+  };
+  if (loading && rows.length === 0) return <PageLoader />;
+  if (error) return <LoadError message={error} onRetry={load} />;
   return rows.length === 0 ? <EmptyState icon={Inbox} title="No expert requests yet" /> : (
     <div className="space-y-3">
       {rows.map((i) => (
@@ -188,7 +250,7 @@ function InquiriesAdmin({ onChange }: { onChange: () => void }) {
           {i.message && <p className="mt-1 text-sm italic">"{i.message}"</p>}
           <div className="mt-3 flex gap-2">
             {['new', 'contacted', 'closed'].filter((s) => s !== i.status).map((s) => (
-              <button key={s} onClick={async () => { await admin.updateInquiry(i._id, s); toast(`Marked ${s}`); load(); onChange(); }} className="btn-outline text-xs capitalize">Mark {s}</button>
+              <button key={s} onClick={() => mark(i._id, s)} className="btn-outline text-xs capitalize">Mark {s}</button>
             ))}
           </div>
         </div>

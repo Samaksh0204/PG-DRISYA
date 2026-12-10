@@ -1,6 +1,6 @@
 // Admin console (website: /admin): stats, listing moderation, reports, users, Expert inquiries.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, FlatList, Image, Linking, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Linking, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { AdminListing, AdminReport, AdminStats, AdminUser, AnalyticsEventName, AnalyticsReport, Inquiry, RootStackParamList } from '../types';
@@ -19,14 +19,24 @@ export function AdminScreen() {
   const { user } = useAuth();
   const [tab, setTab] = useState<Tab>('listings');
   const [stats, setStats] = useState<AdminStats | null>(null);
+  const [statsError, setStatsError] = useState('');
 
-  const loadStats = useCallback(() => { admin.stats().then(setStats).catch(() => {}); }, []);
+  // A failed load says why (server asleep, no connection, session expired) instead of leaving the screen blank.
+  const loadStats = useCallback(() => {
+    admin.stats().then((x) => { setStats(x); setStatsError(''); }).catch((e: any) => setStatsError(e?.message || 'Could not load the dashboard.'));
+  }, []);
   useEffect(() => { loadStats(); }, [loadStats]);
 
   if (user?.role !== 'admin') return <View style={s.page}><Empty icon="lock-closed-outline" title="Admins only" /></View>;
 
   return (
     <View style={s.page}>
+      {!stats && statsError ? (
+        <View style={s.statsError}>
+          <ErrorText>{statsError}</ErrorText>
+          <Button variant="outline" icon="refresh" title="Try again" onPress={loadStats} style={s.small} />
+        </View>
+      ) : null}
       {stats && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.stats}>
           {([['Pending listings', stats.pendingListings], ['Open reports', stats.openReports], ['New inquiries', stats.newInquiries], ['Live listings', stats.activeListings], ['Users', stats.users], ['Hosts', stats.owners], ['Pending bookings', stats.pendingBookings], ['Reviews', stats.reviews]] as [string, number][]).map(([l, v]) => (
@@ -48,6 +58,20 @@ export function AdminScreen() {
       {tab === 'analytics' && <AnalyticsTab />}
     </View>
   );
+}
+
+// What a list shows when it has no rows: a loader, a retry after an error, or the real empty state.
+function ListState({ loading, error, onRetry, empty }: { loading: boolean; error: string; onRetry: () => void; empty: React.ReactElement }) {
+  if (loading) {
+    return (
+      <View style={s.listState} accessibilityLabel="Loading">
+        <ActivityIndicator color={colors.brand[500]} />
+        <Text style={s.meta}>Loading…</Text>
+      </View>
+    );
+  }
+  if (error) return <View style={s.listState}><Button variant="outline" icon="refresh" title="Try again" onPress={onRetry} /></View>;
+  return empty;
 }
 
 function useList<T>(loader: () => Promise<T[]>) {
@@ -91,7 +115,9 @@ function ListingsTab({ onChange }: { onChange: () => void }) {
           <ErrorText>{error}</ErrorText>
         </>
       }
-      ListEmptyComponent={loading ? undefined : <Empty icon="checkmark-done" title="Nothing to review" />}
+      ListEmptyComponent={<ListState loading={loading} error={error} onRetry={load} empty={status === 'pending_review'
+        ? <Empty icon="checkmark-done" title="No listings awaiting review" desc="New PGs from hosts appear here for approval. Published PGs are under Live."><Button variant="outline" title="Show live listings" onPress={() => setStatus('active')} /></Empty>
+        : <Empty icon="business-outline" title="No listings here" />} />}
       renderItem={({ item: l }) => (
         <View style={s.card}>
           <View style={{ flexDirection: 'row', gap: spacing.md }}>
@@ -150,7 +176,7 @@ function ReportsTab({ onChange }: { onChange: () => void }) {
           <ErrorText>{error}</ErrorText>
         </>
       }
-      ListEmptyComponent={loading ? undefined : <Empty icon="flag-outline" title="No reports" />}
+      ListEmptyComponent={<ListState loading={loading} error={error} onRetry={load} empty={<Empty icon="flag-outline" title="No reports" />} />}
       renderItem={({ item: r }) => {
         const label = r.target?.title || r.target?.fullName || r.target?.text || '(removed)';
         return (
@@ -213,7 +239,7 @@ function UsersTab() {
           <ErrorText>{error}</ErrorText>
         </>
       }
-      ListEmptyComponent={loading ? undefined : <Empty icon="people-outline" title="No users found" />}
+      ListEmptyComponent={<ListState loading={loading} error={error} onRetry={load} empty={<Empty icon="people-outline" title="No users found" />} />}
       renderItem={({ item: u }) => (
         <View style={s.card}>
           <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
@@ -253,7 +279,7 @@ function InquiriesTab({ onChange }: { onChange: () => void }) {
       contentContainerStyle={s.list}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.brand[500]} />}
       ListHeaderComponent={<ErrorText>{error}</ErrorText>}
-      ListEmptyComponent={loading ? undefined : <Empty icon="headset-outline" title="No Expert requests yet" />}
+      ListEmptyComponent={<ListState loading={loading} error={error} onRetry={load} empty={<Empty icon="headset-outline" title="No Expert requests yet" />} />}
       renderItem={({ item: i }) => (
         <View style={s.card}>
           <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -369,6 +395,8 @@ const s = StyleSheet.create({
   img: { width: 80, height: 70, borderRadius: radius.md },
   title: { fontSize: 15, fontWeight: '700', color: colors.ink[900] },
   meta: { fontSize: 12, color: colors.ink[500], marginTop: 3 },
+  statsError: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.sm, alignItems: 'flex-start' },
+  listState: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.xl, gap: spacing.sm },
   body: { fontSize: 14, color: colors.ink[700], marginTop: spacing.sm, lineHeight: 20 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
